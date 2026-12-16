@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentSearch API — Search Playground & Usage Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white">AS</div>
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight">AgentSearch API</h1>
+          <p class="text-xs text-slate-400">Hybrid Keyword + Semantic Search with Citations for AI Agents</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 text-xs">
+        <span id="corpus-badge" class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">
+          Loading corpus...
+        </span>
+        <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+          OpenAPI /docs
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Active API Key Bar -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2 flex-1 min-w-[240px]">
+        <label for="active-key" class="text-xs font-medium text-slate-400 whitespace-nowrap">X-API-Key:</label>
+        <input id="active-key" type="text" placeholder="Paste sk_agent_... or click Generate Demo Key"
+          class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500" />
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="generateDemoKey()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white">
+          Generate Demo Key
+        </button>
+        <span id="rate-limit-badge" class="text-xs text-slate-400"></span>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex gap-2 border-b border-slate-800 pb-2">
+      <button onclick="switchTab('playground')" id="tab-playground" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white">
+        Search Playground
+      </button>
+      <button onclick="switchTab('keys')" id="tab-keys" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800">
+        API Keys
+      </button>
+      <button onclick="switchTab('usage')" id="tab-usage" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800">
+        Usage Dashboard
+      </button>
+    </nav>
+
+    <!-- TAB 1: SEARCH PLAYGROUND -->
+    <section id="panel-playground" class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap gap-2">
+          <input id="search-query" type="text" placeholder="Ask a question (e.g., how to validate JSON fields in Pydantic)"
+            class="flex-1 min-w-[260px] bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500"
+            onkeydown="if(event.key==='Enter') runSearch()" />
+          <select id="search-mode" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+            <option value="hybrid" selected>Hybrid (BM25 + Semantic)</option>
+            <option value="keyword">Keyword (FTS5 BM25)</option>
+            <option value="semantic">Semantic (LSA Cosine)</option>
+          </select>
+          <select id="search-domain" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+            <option value="">All Domains</option>
+            <option value="fastapi.tiangolo.com">fastapi.tiangolo.com</option>
+            <option value="pydantic.dev">pydantic.dev</option>
+            <option value="docs.python.org">docs.python.org</option>
+          </select>
+          <select id="search-topk" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+            <option value="3">Top 3</option>
+            <option value="5" selected>Top 5</option>
+            <option value="10">Top 10</option>
+          </select>
+          <button onclick="runSearch()" class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white">
+            Search
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+          <span>Try:</span>
+          <button onclick="quickSearch('FastAPI dependency injection')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">FastAPI dependency injection</button>
+          <button onclick="quickSearch('Pydantic JSON schema')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Pydantic JSON schema</button>
+          <button onclick="quickSearch('sqlite3 parameterized query')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">sqlite3 parameterized query</button>
+          <button onclick="quickSearch('background tasks after response')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">background tasks after response</button>
+        </div>
+      </div>
+
+      <div id="search-meta" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+        <span id="search-summary"></span>
+        <div class="flex gap-2">
+          <button onclick="toggleJson()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Toggle Agent JSON</button>
+          <button onclick="copyCurl()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Copy cURL</button>
+        </div>
+      </div>
+
+      <div id="search-error" class="hidden p-3 rounded-lg bg-rose-950/60 border border-rose-800 text-rose-200 text-sm"></div>
+      <div id="search-results" class="space-y-3"></div>
+      <pre id="search-json" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-emerald-300 overflow-x-auto"></pre>
+    </section>
+
+    <!-- TAB 2: API KEYS -->
+    <section id="panel-keys" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-end gap-3">
+        <div class="flex-1 min-w-[200px]">
+          <label class="block text-xs text-slate-400 mb-1">Key Label</label>
+          <input id="new-key-label" type="text" placeholder="e.g. research-agent-1"
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="w-44">
+          <label class="block text-xs text-slate-400 mb-1">Rate Limit (req/min)</label>
+          <input id="new-key-limit" type="number" value="30" min="1" max="1000"
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button onclick="createKeyFromForm()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white">
+          Create API Key
+        </button>
+      </div>
+
+      <div id="created-key-banner" class="hidden p-3 rounded-lg bg-emerald-950/70 border border-emerald-800 text-emerald-200 text-xs flex items-center justify-between gap-2">
+        <span id="created-key-text"></span>
+        <button onclick="useCreatedKey()" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white">Use This Key</button>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-950/60 text-xs text-slate-400 uppercase">
+            <tr>
+              <th class="px-4 py-3">Label</th>
+              <th class="px-4 py-3">Prefix</th>
+              <th class="px-4 py-3">Limit / Min</th>
+              <th class="px-4 py-3">Total Calls</th>
+              <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3">Action</th>
+            </tr>
+          </thead>
+          <tbody id="keys-table-body" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: USAGE DASHBOARD -->
+    <section id="panel-usage" class="hidden space-y-4">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Total Requests</p>
+          <p id="stat-total" class="text-2xl font-bold mt-1">0</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Successful (200)</p>
+          <p id="stat-success" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Rate-Limited (429)</p>
+          <p id="stat-429" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-400">Avg Latency</p>
+          <p id="stat-latency" class="text-2xl font-bold text-indigo-400 mt-1">0 ms</p>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <h3 class="text-sm font-semibold mb-3">Top Queries</h3>
+          <div id="top-queries-list" class="space-y-2 text-xs text-slate-300"></div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <h3 class="text-sm font-semibold mb-3">Recent Requests</h3>
+          <div id="recent-logs-list" class="space-y-2 text-xs text-slate-300 max-h-72 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let lastRawJson = null;
+    let lastCreatedKey = null;
+
+    const keyInput = document.getElementById('active-key');
+    keyInput.value = localStorage.getItem('agent_search_api_key') || '';
+    keyInput.addEventListener('input', () => {
+      localStorage.setItem('agent_search_api_key', keyInput.value.trim());
+    });
+
+    async function loadHealth() {
+      const res = await fetch('/health');
+      const data = await res.json();
+      document.getElementById('corpus-badge').textContent =
+        `${data.total_passages} passages · ${data.domains.length} doc sources`;
+    }
+
+    function switchTab(name) {
+      ['playground', 'keys', 'usage'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== name);
+        const btn = document.getElementById(`tab-${t}`);
+        btn.className = t === name
+          ? 'tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white'
+          : 'tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800';
+      });
+      if (name === 'keys') loadKeys();
+      if (name === 'usage') loadUsage();
+    }
+
+    async function generateDemoKey() {
+      const res = await fetch('/v1/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: 'playground-demo', rate_limit_per_min: 30 })
+      });
+      const data = await res.json();
+      keyInput.value = data.api_key;
+      localStorage.setItem('agent_search_api_key', data.api_key);
+      document.getElementById('rate-limit-badge').textContent = `Active (${data.rate_limit_per_min} req/min)`;
+    }
+
+    function quickSearch(q) {
+      document.getElementById('search-query').value = q;
+      runSearch();
+    }
+
+    async function runSearch() {
+      const query = document.getElementById('search-query').value.trim();
+      if (!query) return;
+
+      const apiKey = keyInput.value.trim();
+      const mode = document.getElementById('search-mode').value;
+      const domain = document.getElementById('search-domain').value || null;
+      const top_k = parseInt(document.getElementById('search-topk').value, 10);
+
+      const errBox = document.getElementById('search-error');
+      const resBox = document.getElementById('search-results');
+      const metaBox = document.getElementById('search-meta');
+      errBox.classList.add('hidden');
+      resBox.innerHTML = '<p class="text-xs text-slate-400">Searching...</p>';
+
+      const res = await fetch('/v1/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
+        body: JSON.stringify({ query, top_k, mode, domain })
+      });
+
+      const limit = res.headers.get('X-RateLimit-Limit');
+      const rem = res.headers.get('X-RateLimit-Remaining');
+      if (limit !== null) {
+        document.getElementById('rate-limit-badge').textContent = `Remaining: ${rem}/${limit} this min`;
+      }
+
+      const data = await res.json();
+      if (!res.ok) {
+        resBox.innerHTML = '';
+        metaBox.classList.add('hidden');
+        errBox.textContent = `HTTP ${res.status}: ${data.detail || 'Request failed'}`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      lastRawJson = data;
+      document.getElementById('search-json').textContent = JSON.stringify(data, null, 2);
+      document.getElementById('search-summary').textContent =
+        `${data.total_results} passages · mode=${data.mode} · ${data.latency_ms} ms`;
+      metaBox.classList.remove('hidden');
+
+      if (data.results.length === 0) {
+        resBox.innerHTML = '<p class="text-sm text-slate-400">No matching passages found.</p>';
+        return;
+      }
+
+      resBox.innerHTML = data.results.map(r => `
+        <article class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <a href="${r.citation.url}" target="_blank" class="text-sm font-semibold text-indigo-400 hover:underline">
+              [${r.rank}] ${r.citation.title}
+            </a>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">Score: ${r.relevance_score}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">KW: ${r.keyword_score}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">SEM: ${r.semantic_score}</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-400">${r.citation.domain} · Section: ${r.citation.section || 'Overview'}</p>
+          <p class="text-sm text-slate-200 leading-relaxed">${r.passage}</p>
+        </article>
+      `).join('');
+    }
+
+    function toggleJson() {
+      document.getElementById('search-json').classList.toggle('hidden');
+    }
+
+    function copyCurl() {
+      const q = document.getElementById('search-query').value.trim() || 'FastAPI dependencies';
+      const k = keyInput.value.trim() || 'YOUR_API_KEY';
+      const cmd = `curl -X POST ${location.origin}/v1/search -H "Content-Type: application/json" -H "X-API-Key: ${k}" -d '{"query":"${q}","top_k":5,"mode":"hybrid"}'`;
+      navigator.clipboard.writeText(cmd);
+      alert('Copied cURL command to clipboard!');
+    }
+
+    async function createKeyFromForm() {
+      const label = document.getElementById('new-key-label').value.trim() || 'agent-key';
+      const rate_limit_per_min = parseInt(document.getElementById('new-key-limit').value, 10) || 30;
+      const res = await fetch('/v1/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label, rate_limit_per_min })
+      });
+      const data = await res.json();
+      lastCreatedKey = data.api_key;
+      document.getElementById('created-key-text').textContent = `New key created (copy now): ${data.api_key}`;
+      document.getElementById('created-key-banner').classList.remove('hidden');
+      loadKeys();
+    }
+
+    function useCreatedKey() {
+      if (!lastCreatedKey) return;
+      keyInput.value = lastCreatedKey;
+      localStorage.setItem('agent_search_api_key', lastCreatedKey);
+    }
+
+    async function loadKeys() {
+      const res = await fetch('/v1/keys');
+      const data = await res.json();
+      document.getElementById('keys-table-body').innerHTML = data.keys.map(k => `
+        <tr>
+          <td class="px-4 py-3 font-medium">${k.label}</td>
+          <td class="px-4 py-3 text-xs font-mono text-slate-400">${k.key_prefix}...</td>
+          <td class="px-4 py-3">${k.rate_limit_per_min}</td>
+          <td class="px-4 py-3">${k.total_requests}</td>
+          <td class="px-4 py-3">
+            <span class="px-2 py-0.5 rounded text-xs ${k.is_active ? 'bg-emerald-950 text-emerald-300' : 'bg-rose-950 text-rose-300'}">
+              ${k.is_active ? 'Active' : 'Revoked'}
+            </span>
+          </td>
+          <td class="px-4 py-3">
+            ${k.is_active ? `<button onclick="revokeKey(${k.id})" class="text-xs text-rose-400 hover:underline">Revoke</button>` : '—'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function revokeKey(id) {
+      await fetch(`/v1/keys/${id}`, { method: 'DELETE' });
+      loadKeys();
+    }
+
+    async function loadUsage() {
+      const res = await fetch('/v1/usage');
+      const data = await res.json();
+      document.getElementById('stat-total').textContent = data.summary.total_requests;
+      document.getElementById('stat-success').textContent = data.summary.success_requests;
+      document.getElementById('stat-429').textContent = data.summary.rate_limited_requests;
+      document.getElementById('stat-latency').textContent = `${data.summary.avg_latency_ms} ms`;
+
+      document.getElementById('top-queries-list').innerHTML = data.top_queries.length
+        ? data.top_queries.map(q => `
+            <div class="flex justify-between items-center py-1 border-b border-slate-800/70">
+              <span class="truncate pr-2">${q.query}</span>
+              <span class="text-slate-400 whitespace-nowrap">${q.hits} hits · ${q.avg_latency_ms} ms</span>
+            </div>`).join('')
+        : '<p class="text-slate-500">No queries logged yet.</p>';
+
+      document.getElementById('recent-logs-list').innerHTML = data.recent_logs.length
+        ? data.recent_logs.map(l => `
+            <div class="flex justify-between items-center py-1 border-b border-slate-800/70 gap-2">
+              <span class="truncate">${l.query || l.endpoint} <span class="text-slate-500">(${l.key_label})</span></span>
+              <span class="whitespace-nowrap ${l.status_code === 200 ? 'text-emerald-400' : 'text-amber-400'}">${l.status_code} · ${l.latency_ms} ms</span>
+            </div>`).join('')
+        : '<p class="text-slate-500">No requests logged yet.</p>';
+    }
+
+    loadHealth();
+  </script>
+</body>
+</html>

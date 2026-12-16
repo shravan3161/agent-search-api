@@ -1,7 +1,9 @@
 """FastAPI application entrypoint."""
 
+from pathlib import Path
 from typing import Literal, Optional
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from app.auth import (
     create_api_key,
@@ -15,11 +17,19 @@ from app.db import get_conn, init_db
 from app.models import ApiKeyCreateRequest, ApiKeyResponse, SearchRequest, SearchResponse
 from app.search import search_engine
 
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
 app = FastAPI(
     title="AgentSearch API",
     description="Hybrid keyword + semantic search API returning ranked, cited passages for AI agents.",
-    version="0.3.0",
+    version="0.4.0",
 )
+
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard() -> FileResponse:
+    """Serve the Search Playground & Usage Dashboard."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.on_event("startup")

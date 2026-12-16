@@ -1,5 +1,9 @@
 # AgentSearch API — Search API for AI Agents
 
+- **Live Demo:** https://agent-search-api.onrender.com
+- **Interactive API Docs (Swagger):** https://agent-search-api.onrender.com/docs
+- **Demo Video:** https://github.com/shravan3161/agent-search-api/blob/main/Demo_Api_agent%20.mp4
+
 A lightweight, hybrid **keyword + semantic search API** over a bounded corpus of public developer documentation, built specifically for AI agents that need **clean, ranked, and cited passages** instead of raw HTML pages.
 
 ## Features

@@ -1,16 +1,24 @@
 """FastAPI application entrypoint."""
 
 from typing import Literal, Optional
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 
+from app.auth import (
+    create_api_key,
+    get_usage_summary,
+    list_api_keys,
+    log_usage,
+    revoke_api_key,
+    verify_and_rate_limit,
+)
 from app.db import get_conn, init_db
-from app.models import SearchRequest, SearchResponse
+from app.models import ApiKeyCreateRequest, ApiKeyResponse, SearchRequest, SearchResponse
 from app.search import search_engine
 
 app = FastAPI(
     title="AgentSearch API",
     description="Hybrid keyword + semantic search API returning ranked, cited passages for AI agents.",
-    version="0.2.0",
+    version="0.3.0",
 )
 
 
@@ -36,14 +44,26 @@ def health_check() -> dict:
 
 
 @app.post("/v1/search", response_model=SearchResponse)
-def search_post(payload: SearchRequest) -> SearchResponse:
+def search_post(
+    payload: SearchRequest,
+    api_key_info: dict = Depends(verify_and_rate_limit),
+) -> SearchResponse:
     """Hybrid keyword + semantic search returning ranked, cited passages."""
-    return search_engine.search(
+    res = search_engine.search(
         query=payload.query,
         top_k=payload.top_k,
         mode=payload.mode,
         domain=payload.domain,
     )
+    log_usage(
+        key_id=api_key_info["id"],
+        endpoint="/v1/search",
+        query=payload.query,
+        mode=payload.mode,
+        status_code=200,
+        latency_ms=res.latency_ms,
+    )
+    return res
 
 
 @app.get("/v1/search", response_model=SearchResponse)
@@ -52,6 +72,43 @@ def search_get(
     top_k: int = Query(default=5, ge=1, le=20),
     mode: Literal["hybrid", "keyword", "semantic"] = Query(default="hybrid"),
     domain: Optional[str] = Query(default=None),
+    api_key_info: dict = Depends(verify_and_rate_limit),
 ) -> SearchResponse:
     """GET convenience endpoint for hybrid search."""
-    return search_engine.search(query=q, top_k=top_k, mode=mode, domain=domain)
+    res = search_engine.search(query=q, top_k=top_k, mode=mode, domain=domain)
+    log_usage(
+        key_id=api_key_info["id"],
+        endpoint="/v1/search",
+        query=q,
+        mode=mode,
+        status_code=200,
+        latency_ms=res.latency_ms,
+    )
+    return res
+
+
+@app.post("/v1/keys", response_model=ApiKeyResponse, status_code=201)
+def create_key(payload: ApiKeyCreateRequest) -> ApiKeyResponse:
+    """Create a new API key with a configurable per-minute rate limit."""
+    created = create_api_key(label=payload.label, rate_limit_per_min=payload.rate_limit_per_min)
+    return ApiKeyResponse(**created)
+
+
+@app.get("/v1/keys")
+def get_keys() -> dict:
+    """List all API keys and their request counts."""
+    return {"keys": list_api_keys()}
+
+
+@app.delete("/v1/keys/{key_id}")
+def delete_key(key_id: int) -> dict:
+    """Revoke an API key."""
+    if not revoke_api_key(key_id):
+        raise HTTPException(status_code=404, detail="API key not found.")
+    return {"status": "revoked", "key_id": key_id}
+
+
+@app.get("/v1/usage")
+def usage_stats() -> dict:
+    """Return aggregated usage metrics, top queries, and recent logs."""
+    return get_usage_summary()

@@ -69,12 +69,20 @@ def revoke_api_key(key_id: int) -> bool:
 
 
 def delete_api_key(key_id: int) -> bool:
-    """Permanently delete an API key (nullifying its reference in usage_logs)."""
+    """Permanently delete an API key and its associated usage logs."""
     with get_conn() as conn:
-        conn.execute("UPDATE usage_logs SET key_id = NULL WHERE key_id = ?", (key_id,))
+        conn.execute("DELETE FROM usage_logs WHERE key_id = ?", (key_id,))
         cur = conn.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
         conn.commit()
         return cur.rowcount > 0
+
+
+def clear_usage_logs() -> int:
+    """Delete all usage log entries and return the number of rows removed."""
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM usage_logs")
+        conn.commit()
+        return cur.rowcount
 
 
 def log_usage(

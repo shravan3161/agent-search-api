@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from app.auth import (
+    clear_usage_logs,
     create_api_key,
     delete_api_key,
     get_usage_summary,
@@ -147,3 +148,10 @@ def remove_key(key_id: int, permanent: bool = Query(default=False)) -> dict:
 def usage_stats() -> dict:
     """Return aggregated usage metrics, top queries, and recent logs."""
     return get_usage_summary()
+
+
+@app.delete("/v1/usage")
+def reset_usage() -> dict:
+    """Clear all usage logs."""
+    removed = clear_usage_logs()
+    return {"status": "cleared", "deleted_rows": removed}

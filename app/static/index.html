@@ -161,6 +161,17 @@
 
     <!-- TAB 3: USAGE DASHBOARD -->
     <section id="panel-usage" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <span class="text-xs text-slate-400">Auto-refreshes every 5s while open</span>
+        <div class="flex gap-2">
+          <button onclick="loadUsage()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200">
+            Refresh
+          </button>
+          <button onclick="clearHistory()" class="px-3 py-1.5 rounded-lg bg-rose-950 hover:bg-rose-900 border border-rose-800 text-xs text-rose-200">
+            Clear History
+          </button>
+        </div>
+      </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
           <p class="text-xs text-slate-400">Total Requests</p>
@@ -196,6 +207,7 @@
   <script>
     let lastRawJson = null;
     let lastCreatedKey = null;
+    let usageTimer = null;
 
     const keyInput = document.getElementById('active-key');
     const demoKeyBtn = document.getElementById('demo-key-btn');
@@ -266,8 +278,12 @@
           ? 'tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white'
           : 'tab-btn px-4 py-2 rounded-lg text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800';
       });
+      if (usageTimer) { clearInterval(usageTimer); usageTimer = null; }
       if (name === 'keys') loadKeys();
-      if (name === 'usage') loadUsage();
+      if (name === 'usage') {
+        loadUsage();
+        usageTimer = setInterval(loadUsage, 5000);
+      }
     }
 
     async function generateDemoKey() {
@@ -453,8 +469,26 @@
         : '<p class="text-slate-500">No requests logged yet.</p>';
     }
 
+    async function clearHistory() {
+      await fetch('/v1/usage', { method: 'DELETE' });
+      loadUsage();
+      loadKeys();
+    }
+
+    async function validateStoredKey() {
+      const currentPrefix = keyInput.value.trim().slice(0, 16);
+      if (!currentPrefix) return;
+      const res = await fetch('/v1/keys');
+      const data = await res.json();
+      const exists = data.keys.some(k => k.key_prefix === currentPrefix && k.is_active);
+      if (!exists) {
+        clearActiveKey();
+      }
+    }
+
     loadHealth();
     loadCorpusBrowser();
+    validateStoredKey();
   </script>
 </body>
 </html>

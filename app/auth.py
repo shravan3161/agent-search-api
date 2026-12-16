@@ -68,6 +68,15 @@ def revoke_api_key(key_id: int) -> bool:
         return cur.rowcount > 0
 
 
+def delete_api_key(key_id: int) -> bool:
+    """Permanently delete an API key (nullifying its reference in usage_logs)."""
+    with get_conn() as conn:
+        conn.execute("UPDATE usage_logs SET key_id = NULL WHERE key_id = ?", (key_id,))
+        cur = conn.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
+        conn.commit()
+        return cur.rowcount > 0
+
+
 def log_usage(
     key_id: Optional[int],
     endpoint: str,

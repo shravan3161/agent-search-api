@@ -56,7 +56,7 @@ class ApiKeyCreateRequest(BaseModel):
     """Request to create a new API key."""
 
     label: str = Field(..., min_length=1, max_length=60, description="Human-readable label for the agent/app.")
-    rate_limit_per_min: int = Field(default=30, ge=1, le=1000, description="Max requests per minute.")
+    rate_limit_per_min: int = Field(default=15, ge=1, le=15, description="Max requests per minute (capped at 15).")
 
 
 class ApiKeyResponse(BaseModel):

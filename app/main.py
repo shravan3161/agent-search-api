@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 
 from app.auth import (
     create_api_key,
+    delete_api_key,
     get_usage_summary,
     list_api_keys,
     log_usage,
@@ -14,6 +15,7 @@ from app.auth import (
     verify_and_rate_limit,
 )
 from app.db import get_conn, init_db
+from app.ingest import run_ingestion
 from app.models import ApiKeyCreateRequest, ApiKeyResponse, SearchRequest, SearchResponse
 from app.search import search_engine
 
@@ -35,6 +37,10 @@ def serve_dashboard() -> FileResponse:
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
+    with get_conn() as conn:
+        row = conn.execute("SELECT COUNT(*) AS cnt FROM passages").fetchone()
+    if not row or row["cnt"] == 0:
+        run_ingestion(per_source_limit=10, clear_existing=False)
     search_engine.ensure_index()
 
 
@@ -110,9 +116,28 @@ def get_keys() -> dict:
     return {"keys": list_api_keys()}
 
 
+@app.get("/v1/corpus")
+def corpus_overview() -> dict:
+    """List indexed documentation pages grouped by domain so users know what is searchable."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT domain, title, url, COUNT(*) AS passages
+            FROM passages
+            GROUP BY domain, url, title
+            ORDER BY domain ASC, title ASC
+            """
+        ).fetchall()
+    return {"pages": [dict(r) for r in rows]}
+
+
 @app.delete("/v1/keys/{key_id}")
-def delete_key(key_id: int) -> dict:
-    """Revoke an API key."""
+def remove_key(key_id: int, permanent: bool = Query(default=False)) -> dict:
+    """Revoke an API key, or permanently delete it when permanent=true."""
+    if permanent:
+        if not delete_api_key(key_id):
+            raise HTTPException(status_code=404, detail="API key not found.")
+        return {"status": "deleted", "key_id": key_id}
     if not revoke_api_key(key_id):
         raise HTTPException(status_code=404, detail="API key not found.")
     return {"status": "revoked", "key_id": key_id}

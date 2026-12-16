@@ -31,13 +31,18 @@
     <!-- Active API Key Bar -->
     <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2 flex-1 min-w-[240px]">
-        <label for="active-key" class="text-xs font-medium text-slate-400 whitespace-nowrap">X-API-Key:</label>
-        <input id="active-key" type="text" placeholder="Paste sk_agent_... or click Generate Demo Key"
+        <label for="active-key" class="text-xs font-medium text-slate-300 whitespace-nowrap" title="Sent in the X-API-Key HTTP header on every /v1/search call">
+          Active API Key <span class="text-slate-500">(X-API-Key)</span>:
+        </label>
+        <input id="active-key" type="text" placeholder="Click 'Generate Demo Key' or paste a key from the API Keys tab"
           class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:border-indigo-500" />
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="generateDemoKey()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white">
+        <button id="demo-key-btn" onclick="generateDemoKey()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium text-white">
           Generate Demo Key
+        </button>
+        <button id="clear-key-btn" onclick="clearActiveKey()" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">
+          Clear
         </button>
         <span id="rate-limit-badge" class="text-xs text-slate-400"></span>
       </div>
@@ -104,6 +109,14 @@
       <div id="search-error" class="hidden p-3 rounded-lg bg-rose-950/60 border border-rose-800 text-rose-200 text-sm"></div>
       <div id="search-results" class="space-y-3"></div>
       <pre id="search-json" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-emerald-300 overflow-x-auto"></pre>
+
+      <!-- What's Indexed / Corpus Browser -->
+      <details open class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <summary class="cursor-pointer text-sm font-semibold text-slate-200 flex items-center justify-between">
+          <span>What's in the Corpus? <span class="text-xs font-normal text-slate-400">(Click any indexed topic below to search it)</span></span>
+        </summary>
+        <div id="corpus-browser" class="mt-3 grid md:grid-cols-3 gap-4 text-xs"></div>
+      </details>
     </section>
 
     <!-- TAB 2: API KEYS -->
@@ -115,8 +128,8 @@
             class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
         </div>
         <div class="w-44">
-          <label class="block text-xs text-slate-400 mb-1">Rate Limit (req/min)</label>
-          <input id="new-key-limit" type="number" value="30" min="1" max="1000"
+          <label class="block text-xs text-slate-400 mb-1">Rate Limit (req/min, max 15)</label>
+          <input id="new-key-limit" type="number" value="15" min="1" max="15"
             class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
         </div>
         <button onclick="createKeyFromForm()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white">
@@ -185,16 +198,64 @@
     let lastCreatedKey = null;
 
     const keyInput = document.getElementById('active-key');
+    const demoKeyBtn = document.getElementById('demo-key-btn');
+    const clearKeyBtn = document.getElementById('clear-key-btn');
+
+    function syncKeyBarState() {
+      const hasKey = keyInput.value.trim().length > 0;
+      demoKeyBtn.disabled = hasKey;
+      demoKeyBtn.textContent = hasKey ? 'Demo Key Ready ✓' : 'Generate Demo Key';
+      clearKeyBtn.classList.toggle('hidden', !hasKey);
+    }
+
     keyInput.value = localStorage.getItem('agent_search_api_key') || '';
+    syncKeyBarState();
     keyInput.addEventListener('input', () => {
       localStorage.setItem('agent_search_api_key', keyInput.value.trim());
+      syncKeyBarState();
     });
+
+    function clearActiveKey() {
+      keyInput.value = '';
+      localStorage.removeItem('agent_search_api_key');
+      document.getElementById('rate-limit-badge').textContent = '';
+      syncKeyBarState();
+      if (!document.getElementById('panel-keys').classList.contains('hidden')) loadKeys();
+    }
 
     async function loadHealth() {
       const res = await fetch('/health');
       const data = await res.json();
       document.getElementById('corpus-badge').textContent =
         `${data.total_passages} passages · ${data.domains.length} doc sources`;
+    }
+
+    async function loadCorpusBrowser() {
+      const res = await fetch('/v1/corpus');
+      const data = await res.json();
+      const grouped = {};
+      data.pages.forEach(p => {
+        if (!grouped[p.domain]) grouped[p.domain] = [];
+        grouped[p.domain].push(p);
+      });
+      document.getElementById('corpus-browser').innerHTML = Object.entries(grouped).map(([domain, pages]) => `
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3 space-y-2">
+          <div class="font-semibold text-indigo-300 flex justify-between">
+            <span>${domain}</span>
+            <span class="text-slate-500">${pages.length} pages</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
+            ${pages.map(p => {
+              const shortTitle = p.title.replace(/\s*[-|—].*$/, '').slice(0, 36);
+              const q = shortTitle.replace(/'/g, "\\'");
+              return `<button onclick="quickSearch('${q}')" title="${p.title} (${p.passages} passages)"
+                class="px-2 py-1 rounded bg-slate-800 hover:bg-indigo-600/40 text-slate-300 text-left truncate max-w-full">
+                ${shortTitle}
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
     }
 
     function switchTab(name) {
@@ -210,15 +271,17 @@
     }
 
     async function generateDemoKey() {
+      if (keyInput.value.trim()) return;
       const res = await fetch('/v1/keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: 'playground-demo', rate_limit_per_min: 30 })
+        body: JSON.stringify({ label: 'playground-demo', rate_limit_per_min: 15 })
       });
       const data = await res.json();
       keyInput.value = data.api_key;
       localStorage.setItem('agent_search_api_key', data.api_key);
       document.getElementById('rate-limit-badge').textContent = `Active (${data.rate_limit_per_min} req/min)`;
+      syncKeyBarState();
     }
 
     function quickSearch(q) {
@@ -305,7 +368,7 @@
 
     async function createKeyFromForm() {
       const label = document.getElementById('new-key-label').value.trim() || 'agent-key';
-      const rate_limit_per_min = parseInt(document.getElementById('new-key-limit').value, 10) || 30;
+      const rate_limit_per_min = Math.min(15, Math.max(1, parseInt(document.getElementById('new-key-limit').value, 10) || 15));
       const res = await fetch('/v1/keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -322,31 +385,46 @@
       if (!lastCreatedKey) return;
       keyInput.value = lastCreatedKey;
       localStorage.setItem('agent_search_api_key', lastCreatedKey);
+      document.getElementById('rate-limit-badge').textContent = 'Key selected ✓';
+      syncKeyBarState();
+      loadKeys();
     }
 
     async function loadKeys() {
       const res = await fetch('/v1/keys');
       const data = await res.json();
-      document.getElementById('keys-table-body').innerHTML = data.keys.map(k => `
+      const currentPrefix = keyInput.value.trim().slice(0, 16);
+      document.getElementById('keys-table-body').innerHTML = data.keys.map(k => {
+        const isInUse = currentPrefix && currentPrefix === k.key_prefix;
+        return `
         <tr>
-          <td class="px-4 py-3 font-medium">${k.label}</td>
+          <td class="px-4 py-3 font-medium">
+            ${k.label}
+            ${isInUse ? '<span class="ml-2 px-2 py-0.5 rounded text-[11px] bg-indigo-600 text-white">In Use</span>' : ''}
+          </td>
           <td class="px-4 py-3 text-xs font-mono text-slate-400">${k.key_prefix}...</td>
           <td class="px-4 py-3">${k.rate_limit_per_min}</td>
           <td class="px-4 py-3">${k.total_requests}</td>
           <td class="px-4 py-3">
             <span class="px-2 py-0.5 rounded text-xs ${k.is_active ? 'bg-emerald-950 text-emerald-300' : 'bg-rose-950 text-rose-300'}">
-              ${k.is_active ? 'Active' : 'Revoked'}
+              ${k.is_active ? 'Enabled' : 'Revoked'}
             </span>
           </td>
-          <td class="px-4 py-3">
-            ${k.is_active ? `<button onclick="revokeKey(${k.id})" class="text-xs text-rose-400 hover:underline">Revoke</button>` : '—'}
+          <td class="px-4 py-3 space-x-3">
+            ${k.is_active ? `<button onclick="revokeKey(${k.id})" class="text-xs text-amber-400 hover:underline">Revoke</button>` : ''}
+            <button onclick="deleteKey(${k.id})" class="text-xs text-rose-400 hover:underline">Delete</button>
           </td>
         </tr>
-      `).join('');
+      `}).join('');
     }
 
     async function revokeKey(id) {
       await fetch(`/v1/keys/${id}`, { method: 'DELETE' });
+      loadKeys();
+    }
+
+    async function deleteKey(id) {
+      await fetch(`/v1/keys/${id}?permanent=true`, { method: 'DELETE' });
       loadKeys();
     }
 
@@ -376,6 +454,7 @@
     }
 
     loadHealth();
+    loadCorpusBrowser();
   </script>
 </body>
 </html>

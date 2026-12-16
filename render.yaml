@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: agent-search-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python -m app.ingest --per-source 10
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DEFAULT_RATE_LIMIT_PER_MIN
+        value: 15

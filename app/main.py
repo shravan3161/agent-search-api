@@ -1,19 +1,23 @@
-"""FastAPI application entrypoint (Phase 1 skeleton)."""
+"""FastAPI application entrypoint."""
 
-from fastapi import FastAPI
+from typing import Literal, Optional
+from fastapi import FastAPI, Query
+
 from app.db import get_conn, init_db
-from app.models import SearchRequest
+from app.models import SearchRequest, SearchResponse
+from app.search import search_engine
 
 app = FastAPI(
     title="AgentSearch API",
     description="Hybrid keyword + semantic search API returning ranked, cited passages for AI agents.",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
+    search_engine.ensure_index()
 
 
 @app.get("/health")
@@ -31,11 +35,23 @@ def health_check() -> dict:
     }
 
 
-@app.post("/v1/search")
-def search_stub(payload: SearchRequest) -> dict:
-    """Phase 1 placeholder; hybrid search will be wired in Phase 2."""
-    return {
-        "status": "not_implemented_yet",
-        "message": "Hybrid search engine will be connected in Phase 2.",
-        "received_query": payload.query,
-    }
+@app.post("/v1/search", response_model=SearchResponse)
+def search_post(payload: SearchRequest) -> SearchResponse:
+    """Hybrid keyword + semantic search returning ranked, cited passages."""
+    return search_engine.search(
+        query=payload.query,
+        top_k=payload.top_k,
+        mode=payload.mode,
+        domain=payload.domain,
+    )
+
+
+@app.get("/v1/search", response_model=SearchResponse)
+def search_get(
+    q: str = Query(..., min_length=1, max_length=500, description="Search query."),
+    top_k: int = Query(default=5, ge=1, le=20),
+    mode: Literal["hybrid", "keyword", "semantic"] = Query(default="hybrid"),
+    domain: Optional[str] = Query(default=None),
+) -> SearchResponse:
+    """GET convenience endpoint for hybrid search."""
+    return search_engine.search(query=q, top_k=top_k, mode=mode, domain=domain)
